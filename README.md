@@ -1,9 +1,19 @@
 # DriveMirror
+<<<<<<< HEAD
 Mirror any Android folder with Google Drive — automatically, in both directions.
 # Drive Sync
+=======
+>>>>>>> f7c4e30 (inital)
 
-A complete Flutter Android app that keeps a folder on your Android device mirrored
-with a dedicated `Drive Sync` folder in Google Drive.
+Mirror any Android folder with Google Drive — automatically, in both directions.
+
+DriveMirror keeps a folder on your Android device in sync with a dedicated
+`Drive Sync` folder in Google Drive. Choose any local folder, connect your
+Google account, and DriveMirror copies files and folders both ways — uploads
+from your phone, downloads from Drive, edits, deletions, and new folders.
+Newer changes win when both sides are edited, with optional keep-both conflict
+handling. Background sync keeps files updated automatically, and credentials
+stay only on your device.
 
 The Flutter project is the only app in this repository and lives in
 [`drive_sync/`](drive_sync/).
@@ -29,6 +39,8 @@ The Flutter project is the only app in this repository and lives in
   client.
 - Run periodic background sync with WorkManager (network required, 15-minute
   minimum interval) using a foreground-service notification for long runs.
+- Use resumable Drive uploads with per-chunk retries so large files survive
+  brief network interruptions.
 - Refresh Drive authorization before every sync so expired access tokens do
   not break background work.
 

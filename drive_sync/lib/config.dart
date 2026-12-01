@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 
 /// Static configuration and SharedPreferences key names.
 abstract final class AppConfig {
-  static const String appName = 'Drive Sync';
+  static const String appName = 'DriveMirror';
 
   /// Full Drive scope is used so files added to the "Drive Sync" folder from
   /// the Drive website (or another device) are visible to the sync engine.

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:_discoveryapis_commons/_discoveryapis_commons.dart' as commons;
 import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -34,6 +35,14 @@ class SyncEngine {
       'id,name,mimeType,modifiedTime,size,md5Checksum';
   static const int _maxDepth = 40;
   static const int _maxEntries = 50000;
+
+  /// Resumable uploads retry each chunk and can recover from brief network
+  /// drops, which multipart uploads cannot.
+  static final commons.ResumableUploadOptions _uploadOptions =
+      commons.ResumableUploadOptions(
+        numberOfAttempts: 5,
+        chunkSize: 4 * 1024 * 1024,
+      );
 
   int _uploaded = 0;
   int _downloaded = 0;
@@ -102,13 +111,11 @@ class SyncEngine {
 
     for (int i = 0; i < actions.length; i++) {
       await _apply(actions[i], rootId);
+      await _saveBaseline();
       _progress('Syncing', i + 1, total);
     }
 
-    await prefs.setString(
-      BaselineCodec.keyFor(_accountEmail, _treeUri),
-      BaselineCodec.encode(_baseline),
-    );
+    await _saveBaseline();
     final DateTime now = DateTime.now();
     final SyncResult result = SyncResult(
       finishedAt: now,
@@ -129,6 +136,13 @@ class SyncEngine {
     await prefs.setString(AppConfig.prefLastStatus, result.summary);
     _emit('Sync complete: ${result.summary}');
     return result;
+  }
+
+  Future<void> _saveBaseline() async {
+    await prefs.setString(
+      BaselineCodec.keyFor(_accountEmail, _treeUri),
+      BaselineCodec.encode(_baseline),
+    );
   }
 
   void _resetCounters() {
@@ -524,12 +538,14 @@ class SyncEngine {
           metadata,
           existing.id,
           uploadMedia: media,
+          uploadOptions: _uploadOptions,
           $fields: _createdFields,
         );
       }
       return await _api.files.create(
         metadata,
         uploadMedia: media,
+        uploadOptions: _uploadOptions,
         $fields: _createdFields,
       );
     } finally {

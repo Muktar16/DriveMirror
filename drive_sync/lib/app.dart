@@ -152,19 +152,33 @@ class _DriveSyncAppState extends State<DriveSyncApp> {
   Future<void> _connectDrive() async {
     final SharedPreferences? prefs = _prefs;
     if (prefs == null) return;
+
     if (_authMode == AppConfig.authModeToken) {
       await _connectWithToken();
       return;
     }
+
     final String? clientId =
         prefs.getString(AppConfig.prefServerClientId) ??
         (AppConfig.dartDefinedServerClientId.isEmpty
             ? null
             : AppConfig.dartDefinedServerClientId);
-    if (clientId == null || clientId.isEmpty) {
-      await _openSetupGuide();
+    final bool hasToken = _readTokenConfig(prefs) != null;
+
+    // Nothing configured yet: offer the easiest path first.
+    if ((clientId == null || clientId.isEmpty) && !hasToken) {
+      await _showSetupChoice();
       return;
     }
+
+    // Token is configured but mode is still Google - use it.
+    if ((clientId == null || clientId.isEmpty) && hasToken) {
+      await prefs.setString(AppConfig.prefAuthMode, AppConfig.authModeToken);
+      if (mounted) setState(() => _authMode = AppConfig.authModeToken);
+      await _connectWithToken();
+      return;
+    }
+
     try {
       final GoogleSignInAccount user = await _auth.signIn(
         serverClientId: clientId,
@@ -182,6 +196,66 @@ class _DriveSyncAppState extends State<DriveSyncApp> {
       });
     } catch (error) {
       _notify('Google sign-in failed: $error');
+    }
+  }
+
+  Future<void> _showSetupChoice() async {
+    final NavigatorState? navigator = _navigatorKey.currentState;
+    if (navigator == null) return;
+    final String? choice = await showModalBottomSheet<String>(
+      context: navigator.context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (BuildContext context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Text(
+                'Connect Google Drive',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Choose the easiest setup for you. You can change this later in Settings.',
+              ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: () => Navigator.of(context).pop('token'),
+                icon: const Icon(Icons.key),
+                label: const Text('Easy setup: paste a refresh token'),
+              ),
+              const Padding(
+                padding: EdgeInsets.only(top: 6, bottom: 12),
+                child: Text(
+                  'Recommended for personal use. No Android OAuth client or SHA-1. '
+                  'Generate one token in Google OAuth Playground and paste it.',
+                  style: TextStyle(fontSize: 12),
+                ),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).pop('google'),
+                icon: const Icon(Icons.login),
+                label: const Text('Google Sign-In setup'),
+              ),
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Text(
+                  'Requires creating Android + Web OAuth clients in Google Cloud Console.',
+                  style: TextStyle(fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (choice == 'token') {
+      await _openTokenSetup();
+    } else if (choice == 'google') {
+      await _openSetupGuide();
     }
   }
 
@@ -518,12 +592,34 @@ class _DriveSyncAppState extends State<DriveSyncApp> {
           ),
         ),
         const SizedBox(height: 16),
-        Text(
-          'Files are mirrored inside a "Drive Sync" folder in your Drive. '
-          'Newer modification time wins; deletions are propagated when a file '
-          'is missing from one side after a previous successful sync.',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
+        if (_accountLabel.isEmpty)
+          Card(
+            color: Theme.of(context).colorScheme.surfaceContainerLow,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    'Quick setup',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'For the easiest personal setup, choose "Easy setup: paste a refresh token" '
+                    'after tapping Connect Google Drive. It avoids Android OAuth client and SHA-1.',
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          Text(
+            'Files are mirrored inside a "Drive Sync" folder in your Drive. '
+            'Newer modification time wins; deletions are propagated when a file '
+            'is missing from one side after a previous successful sync.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
       ],
     );
   }
@@ -1286,7 +1382,15 @@ class _TokenSetupPageState extends State<_TokenSetupPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Refresh token setup')),
+    appBar: AppBar(
+      title: const Text('Refresh token setup'),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+      ],
+    ),
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: <Widget>[
@@ -1323,16 +1427,29 @@ class _TokenSetupPageState extends State<_TokenSetupPage> {
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 8),
-        const Text(
-          '1. In the OAuth Playground, click the gear icon and enable '
-          '"Use your own OAuth credentials".\n'
-          '2. Enter your Web application client ID and client secret.\n'
-          '3. Under Step 1, select https://www.googleapis.com/auth/drive and '
-          'click "Authorize APIs". Sign in and allow access.\n'
-          '4. Under Step 2, click "Exchange authorization code for tokens".\n'
-          '5. Copy the "Refresh token" and paste it below.\n\n'
-          'You can ignore the access token — it expires quickly.',
+        const SelectableText(
+          '1. Tap "Open Google OAuth Playground" above.\n'
+          '2. Tap the gear icon, turn on "Use your own OAuth credentials", and enter your Web app client ID and secret.\n'
+          '3. In Step 1, paste this scope and authorize:\n'
+          '   https://www.googleapis.com/auth/drive\n'
+          '4. In Step 2, tap "Exchange authorization code for tokens".\n'
+          '5. Copy the Refresh token and paste it below.\n\n'
+          'Tip: ignore the access token — it expires quickly. The refresh token is the one you need.',
           style: TextStyle(height: 1.4),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: () async {
+            await Clipboard.setData(
+              const ClipboardData(text: AppConfig.driveScope),
+            );
+            if (!context.mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Drive scope copied')),
+            );
+          },
+          icon: const Icon(Icons.copy),
+          label: const Text('Copy Drive scope'),
         ),
         const SizedBox(height: 20),
         _field(

@@ -1,6 +1,14 @@
-# Drive Sync (Flutter)
+# DriveMirror (Flutter)
 
-Two-way sync between an Android folder and a dedicated Google Drive folder.
+Mirror any Android folder with Google Drive — automatically, in both directions.
+
+DriveMirror keeps a folder on your Android device in sync with a dedicated
+`Drive Sync` folder in Google Drive. Choose any local folder, connect your
+Google account, and DriveMirror copies files and folders both ways — uploads
+from your phone, downloads from Drive, edits, deletions, and new folders.
+Newer changes win when both sides are edited, with optional keep-both conflict
+handling. Background sync keeps files updated automatically, and credentials
+stay only on your device.
 
 ## 1. Google Cloud setup
 
