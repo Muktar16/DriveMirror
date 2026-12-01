@@ -1,0 +1,15 @@
+name: saf_plugin
+description: "Android Storage Access Framework bridge for Drive Sync."
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.29.0"
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.example.saf_plugin
+        pluginClass: SafPlugin
